@@ -38,7 +38,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: bash tools/get-windows-electron.sh electron-win.zip
-      - name: Build (unsigned: no OneTask installs these)
+      - name: "Build (unsigned: no OneTask installs these)"
         run: node tools/package.js --unsigned --windows-electron electron-win.zip
       - uses: actions/upload-artifact@v4
         with:
