@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OneTask</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#stage">Skip to content</a>
+<div id="shell">
+  <aside id="side" aria-label="OneTask navigation"></aside>
+  <div id="main">
+    <header id="top"></header>
+    <main id="stage" tabindex="-1">
+      <div id="portals"></div>
+      <section id="view-today" class="view" aria-label="Today"></section>
+      <section id="view-tasks" class="view" aria-label="Tasks"></section>
+      <section id="view-notes" class="view" aria-label="Notes"></section>
+      <section id="view-settings" class="view" aria-label="Settings"></section>
+    </main>
+  </div>
+</div>
+<div id="modal-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="probes.js"></script>
+<script src="setup.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

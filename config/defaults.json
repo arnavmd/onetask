@@ -1,0 +1,39 @@
+{
+  "port": 4799,
+  "quickNoteHotkey": "CommandOrControl+Shift+Space",
+  "refreshSeconds": 60,
+  "jira": {
+    "mineJql": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
+    "recentJql": "(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= -1d ORDER BY updated DESC",
+    "pat": ""
+  },
+  "suggestedApps": [
+    "teams",
+    "outlook"
+  ],
+  "portals": [
+    {
+      "id": "teams",
+      "name": "Teams",
+      "short": "T",
+      "color": "#5b5fc7",
+      "url": "https://teams.microsoft.com/v2/",
+      "probe": "teams",
+      "enabled": true,
+      "autoReloadMinutes": 0
+    },
+    {
+      "id": "outlook",
+      "name": "Outlook",
+      "short": "O",
+      "color": "#0f6cbd",
+      "url": "https://outlook.cloud.microsoft/mail/",
+      "probe": "outlook",
+      "enabled": true,
+      "autoReloadMinutes": 0
+    }
+  ],
+  "update": {
+    "github": "arnavmd/onetask"
+  }
+}

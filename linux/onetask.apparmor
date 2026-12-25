@@ -1,0 +1,12 @@
+# OneTask: same pattern as Ubuntu's profiles for other Electron apps (VS Code, Chrome...).
+# It confines nothing; it only lets Electron create the user namespace its
+# Chromium sandbox needs (Ubuntu 24.04 blocks that for unprofiled apps).
+# Matches any user's ~/onetask runtime, so a new Electron needs no new profile.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile onetask @{HOME}/onetask/runtime/*/electron flags=(unconfined) {
+  userns,
+
+  include if exists <local/onetask>
+}

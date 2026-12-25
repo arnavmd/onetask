@@ -1,0 +1,47 @@
+# Tests every push and pull request on Linux and Windows, and builds unsigned test packages.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'   # the tests run on plain Node
+      - run: npm test
+      - name: Every file parses
+        shell: bash
+        run: for f in electron/*.js server/*.js web/*.js launcher/*.js tools/*.js; do node --check "$f" || exit 1; done
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: bash tools/get-windows-electron.sh electron-win.zip
+      - name: Build (unsigned: no OneTask installs these)
+        run: node tools/package.js --unsigned --windows-electron electron-win.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onetask-test-build
+          path: dist/onetask-*
+          retention-days: 7

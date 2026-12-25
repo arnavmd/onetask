@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>OneTask knowledge graph</title>
+<style>
+:root {
+  --bg: #0b0f17; --panel: #111827; --panel2: #0f1522; --line: #1f2a3c; --text: #e5e7eb; --muted: #94a3b8; --faint: #64748b;
+  --accent: #60a5fa; --error: #f87171; --warn: #fbbf24; --info: #2dd4bf; --debug: #64748b;
+  --hub: #f8fafc; --group: #a78bfa; --category: #60a5fa; --fix: #f472b6; --feature: #c084fc; --ops: #a3e635;
+  --file: #818cf8; --portal: #34d399; --call: #fb923c; --kind: #22d3ee;
+  --add-bg: rgba(52, 211, 153, .12); --add: #6ee7b7; --del-bg: rgba(248, 113, 113, .12); --del: #fca5a5; --hunk: #93c5fd;
+  --code-bg: #0a0e16;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f7fb; --panel: #ffffff; --panel2: #f1f4f9; --line: #dde3ec; --text: #111827; --muted: #4b5563; --faint: #6b7280;
+    --accent: #2563eb; --error: #dc2626; --warn: #b45309; --info: #0f766e; --debug: #6b7280;
+    --hub: #111827; --group: #7c3aed; --category: #2563eb; --fix: #db2777; --feature: #9333ea; --ops: #4d7c0f;
+    --file: #4f46e5; --portal: #059669; --call: #ea580c; --kind: #0891b2;
+    --add-bg: rgba(5, 150, 105, .10); --add: #065f46; --del-bg: rgba(220, 38, 38, .08); --del: #991b1b; --hunk: #1d4ed8;
+    --code-bg: #f8fafc;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; } body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+code, pre, .mono { font-family: ui-monospace, "JetBrains Mono", "Ubuntu Mono", Menlo, monospace; font-size: 12.5px; }
+a { color: var(--accent); }
+header { padding: 18px 24px 0; }
+h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 118px; }
+.stat b { display: block; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat.err b { color: var(--error); } .stat.wrn b { color: var(--warn); }
+nav { display: flex; gap: 4px; padding: 14px 24px 0; border-bottom: 1px solid var(--line); }
+nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--muted); cursor: pointer; font-weight: 550; }
+nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+nav button:focus-visible, .chip:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { flex: 1; min-height: 420px; }
+.view { display: none; height: 100%; }
+.view.on { display: block; }
+.scroll { overflow: auto; height: 100%; padding: 18px 24px 40px; }
+
+/* graph */
+#v-graph.on { display: grid; grid-template-columns: 1fr 400px; }
+.gwrap { position: relative; overflow: hidden; border-right: 1px solid var(--line); }
+#svg { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+#svg.drag { cursor: grabbing; }
+.tools { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: none; }
+.tools > * { pointer-events: auto; }
+.tools input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; width: 210px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--text); }
+.chip[aria-pressed="false"] { opacity: .45; }
+.chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+.hint { position: absolute; bottom: 10px; left: 12px; color: var(--faint); font-size: 12px; pointer-events: none; }
+.n-label { font-size: calc(11px * var(--inv, 1)); fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px * var(--inv, 1)); pointer-events: none; }
+.n-label.big { font-size: calc(13px * var(--inv, 1)); font-weight: 600; }
+.lk { stroke: var(--line); stroke-width: 1; }
+.lk.hi { stroke: var(--accent); stroke-width: 1.6; }
+.nd { cursor: pointer; }
+.nd.dim, .lk.dim, .n-label.dim { opacity: .12; }
+.nd.sel > :first-child { stroke: var(--accent); stroke-width: 3; }
+#detail { overflow: auto; background: var(--panel2); padding: 18px 18px 40px; }
+#detail h2 { font-size: 16px; margin: 4px 0 2px; word-break: break-word; }
+.kind { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.sec { margin-top: 14px; }
+.sec h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
+.pill { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 11.5px; font-weight: 600; border: 1px solid currentColor; margin: 0 4px 4px 0; }
+.lv-error { color: var(--error); } .lv-warn { color: var(--warn); } .lv-info { color: var(--info); } .lv-debug, .lv-trace { color: var(--debug); }
+ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 2px 0; }
+.linklist button { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; }
+pre.code { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow: auto; margin: 6px 0 0; white-space: pre; }
+.empty { color: var(--faint); font-style: italic; }
+
+/* fixes */
+.fixgrid { display: grid; gap: 16px; max-width: 1100px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.card h2 { font-size: 16px; margin: 2px 0 6px; }
+.card .meta { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+.tri > div { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.tri h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+@media (max-width: 1000px) { .tri { grid-template-columns: 1fr; } #v-graph.on { grid-template-columns: 1fr; grid-template-rows: 60% 40%; } }
+.kind-fix { color: var(--fix); } .kind-feature { color: var(--feature); } .kind-ops { color: var(--ops); }
+.status { font-size: 12px; }
+.status.pending { color: var(--warn); }
+details.diff { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }
+details.diff > summary { cursor: pointer; padding: 6px 10px; font-size: 12.5px; color: var(--muted); }
+.dfile { border-top: 1px solid var(--line); }
+.dfile .fn { padding: 6px 10px; font-weight: 600; font-size: 12.5px; background: var(--panel2); }
+.dlines { overflow: auto; }
+.dl { white-space: pre; padding: 0 10px; min-width: max-content; }
+.dl.a { background: var(--add-bg); color: var(--add); } .dl.d { background: var(--del-bg); color: var(--del); } .dl.h { color: var(--hunk); padding-top: 4px; }
+.statrow { font-size: 12.5px; color: var(--muted); }
+.statrow .p { color: var(--add); } .statrow .m { color: var(--del); }
+
+/* tables */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.filters select, .filters input { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); cursor: default; }
+th[data-sort] { cursor: pointer; }
+td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.day td { background: var(--panel2); font-weight: 600; color: var(--muted); }
+tr.clk { cursor: pointer; } tr.clk:hover td { background: var(--panel); }
+.unseen { color: var(--faint); }
+.note { color: var(--muted); font-size: 13px; max-width: 900px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OneTask knowledge graph</h1>
+  <div class="sub" id="sub"></div>
+  <div class="stats" id="stats"></div>
+</header>
+<nav role="tablist" aria-label="Views">
+  <button role="tab" aria-selected="true" data-tab="graph">Graph</button>
+  <button role="tab" aria-selected="false" data-tab="fixes">Fixes &amp; code</button>
+  <button role="tab" aria-selected="false" data-tab="timeline">Log timeline</button>
+  <button role="tab" aria-selected="false" data-tab="events">Events</button>
+  <button role="tab" aria-selected="false" data-tab="calls">Calls</button>
+</nav>
+<main>
+  <section class="view on" id="v-graph" role="tabpanel">
+    <div class="gwrap">
+      <svg id="svg" aria-label="Knowledge graph of logs, fixes and code"><g id="vp"><g id="g-links"></g><g id="g-nodes"></g><g id="g-labels"></g></g></svg>
+      <div class="tools">
+        <input type="search" id="q" placeholder="Find a node…" aria-label="Find a node">
+        <span id="chips"></span>
+        <button class="chip" id="unseen" aria-pressed="false" title="Events the code can log that have not happened yet">Not-yet-seen events</button>
+        <button class="btn" id="fit">Fit</button>
+      </div>
+      <div class="hint">Click a node for details · drag to move · scroll to zoom · drag the background to pan</div>
+    </div>
+    <aside id="detail" aria-live="polite"></aside>
+  </section>
+  <section class="view" id="v-fixes" role="tabpanel"><div class="scroll"><p class="note">Every change that went live, newest first: what you saw, why it happened, what was changed, how it was checked, and the exact code. "Key changes" are the lines that matter; "Full diff" is the complete commit from ~/onetask-test.</p><div class="fixgrid" id="fixlist"></div></div></section>
+  <section class="view" id="v-timeline" role="tabpanel"><div class="scroll">
+    <div class="filters">
+      <label>Level <select id="t-level"><option value="1">debug and up</option><option value="2" selected>info and up</option><option value="3">warnings and errors</option><option value="4">errors only</option></select></label>
+      <label>Category <select id="t-cat"><option value="">all</option></select></label>
+      <label>App kind <select id="t-kind"><option value="">all</option></select></label>
+      <input type="search" id="t-q" placeholder="Filter text…" aria-label="Filter text">
+      <span class="note" id="t-count"></span>
+    </div>
+    <table><thead><tr><th>Time</th><th>Level</th><th>Category</th><th>Event</th><th>App</th><th>Message</th></tr></thead><tbody id="t-body"></tbody></table>
+  </div></section>
+  <section class="view" id="v-events" role="tabpanel"><div class="scroll">
+    <p class="note">Every event the diagnostics code can log (found by reading the source), and how often each has happened. Grey rows have not happened yet. Click a row to see it in the graph.</p>
+    <table><thead><tr><th data-sort="event">Event</th><th data-sort="cat">Category</th><th>Can log as</th><th data-sort="count" class="num">Times</th><th data-sort="last">Last seen</th><th>Logged in</th></tr></thead><tbody id="e-body"></tbody></table>
+  </div></section>
+  <section class="view" id="v-calls" role="tabpanel"><div class="scroll"><div class="fixgrid" id="calllist"></div></div></section>
+</main>
+
+<script id="data" type="application/json">/*__DATA__*/null</script>
+<script>
+'use strict';
+const D = JSON.parse(document.getElementById('data').textContent || 'null') || { nodes: [], links: [], events: [], fixes: [], timeline: [], calls: [], totals: {} };
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LV = { trace: 0, debug: 1, info: 2, warn: 3, error: 4 };
+const fmtT = (ts) => ts ? ts.slice(0, 10) + ' ' + ts.slice(11, 19) : '';
+const fmtN = (n) => Number(n || 0).toLocaleString();
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ------------------------------------------------------------ header */
+(function header() {
+  const T = D.totals || {};
+  const r = D.range ? `logs ${fmtT(D.range.from)} → ${fmtT(D.range.to)}` : 'no log entries yet';
+  $('#sub').textContent = `Generated ${new Date(D.generated).toLocaleString()} · ${r} · ${D.logFiles ? D.logFiles.length : 0} log file(s)${D.badLines ? ` · ${D.badLines} unreadable line(s)` : ''}`;
+  const tiles = [
+    [T.entries, 'log lines'], [T.error, 'errors', 'err'], [T.warn, 'warnings', 'wrn'], [T.trace, 'call samples'],
+    [`${T.eventsSeen || 0}/${T.eventsKnown || 0}`, 'events seen / known'], [T.calls, 'calls'], [T.reports, 'problem reports'],
+    [T.fixes, 'fixes'], [T.features, 'features & ops'],
+  ];
+  $('#stats').innerHTML = tiles.map(([v, l, c]) => `<div class="stat ${c || ''}"><b>${typeof v === 'number' ? fmtN(v) : esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+})();
+
+/* --------------------------------------------------------------- tabs */
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+function showTab(t) {
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === `v-${t}`));
+  if (t === 'graph') requestAnimationFrame(() => { if (!fitted) fit(); });
+}
+
+/* ---------------------------------------------------------- lookups */
+const byId = new Map(D.nodes.map((n) => [n.id, n]));
+const evByKey = new Map(D.events.map((e) => [e.key, e]));
+const fixById = new Map(D.fixes.map((f) => [f.id, f]));
+const callById = new Map(D.calls.map((c) => [c.id, c]));
+const adj = new Map(D.nodes.map((n) => [n.id, []]));
+D.links.forEach((l) => { adj.get(l.source).push({ id: l.target, rel: l.rel }); adj.get(l.target).push({ id: l.source, rel: l.rel }); });
+
+/* ----------------------------------------------------------- graph */
+const TYPES = [
+  ['event', 'Log events', '--info'], ['category', 'Categories', '--category'], ['fix', 'Fixes & changes', '--fix'],
+  ['file', 'Code files', '--file'], ['kind', 'App kinds', '--kind'], ['portal', 'Apps', '--portal'], ['call', 'Calls', '--call'],
+];
+const shown = new Set(TYPES.map((t) => t[0]).concat(['hub', 'group']));
+let showUnseen = false;
+$('#chips').innerHTML = TYPES.filter(([t]) => D.nodes.some((n) => n.type === t)).map(([t, l, c]) => `<button class="chip" aria-pressed="true" data-type="${t}"><i style="background:var(${c})"></i>${esc(l)}</button>`).join(' ');
+$('#chips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', String(on));
+  on ? shown.add(b.dataset.type) : shown.delete(b.dataset.type);
+  applyVisibility();
+});
+$('#unseen').addEventListener('click', (e) => { showUnseen = !showUnseen; e.currentTarget.setAttribute('aria-pressed', String(showUnseen)); applyVisibility(); });
+
+function color(n) {
+  if (n.type === 'event') return n.seen ? css(`--${n.worst === 'trace' ? 'debug' : n.worst || 'debug'}`) : css('--faint');
+  if (n.type === 'fix') return css(`--${n.kind === 'fix' ? 'fix' : n.kind === 'ops' ? 'ops' : 'feature'}`);
+  if (n.type === 'call') return css(n.worst === 'error' ? '--error' : n.worst === 'warn' ? '--warn' : '--call');
+  return css(`--${n.type}`);
+}
+function radius(n) {
+  switch (n.type) {
+    case 'hub': return 20; case 'group': return 14; case 'category': return 9 + Math.min(8, Math.log2(1 + (n.count || 0)));
+    case 'event': return n.seen ? 5 + Math.min(9, Math.log2(1 + n.count) * 1.4) : 4;
+    case 'fix': return 9; case 'file': return 7; case 'kind': return 11; case 'portal': return 7 + Math.min(6, Math.log2(1 + (n.issues || 0))); case 'call': return 8; default: return 6;
+  }
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+// initial layout: groups around the hub, their members in rings around them
+const W = 1600, H = 1100;
+const sim = D.nodes.map((n) => ({ ...n, r: radius(n), x: W / 2, y: H / 2, vx: 0, vy: 0, fixed: n.type === 'hub' }));
+const S = new Map(sim.map((n) => [n.id, n]));
+(function seed() {
+  const anchor = { 'g:logs': [-1, 0.15], 'g:changes': [1, 0], 'g:calls': [0, 1], 'g:apps': [-0.2, -1] };
+  const hub = S.get('hub'); if (hub) { hub.x = W / 2; hub.y = H / 2; }
+  for (const [g, [ax, ay]] of Object.entries(anchor)) { const n = S.get(g); if (n) { n.x = W / 2 + ax * 260; n.y = H / 2 + ay * 260; } }
+  let rnd = 7; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+  const place = (list, cx, cy, rad) => list.forEach((n, i) => { const a = (i / Math.max(1, list.length)) * Math.PI * 2 + rand() * 0.2; n.x = cx + Math.cos(a) * rad; n.y = cy + Math.sin(a) * rad; });
+  const logs = S.get('g:logs') || { x: W / 2 - 260, y: H / 2 };
+  const ch = S.get('g:changes') || { x: W / 2 + 260, y: H / 2 };
+  place(sim.filter((n) => n.type === 'category'), logs.x, logs.y, 170);
+  sim.filter((n) => n.type === 'event').forEach((n) => { const c = S.get(`c:${n.cat}`) || logs; const a = rand() * Math.PI * 2; n.x = c.x + Math.cos(a) * 90 - 80; n.y = c.y + Math.sin(a) * 90; });
+  place(sim.filter((n) => n.type === 'fix'), ch.x, ch.y, 170);
+  place(sim.filter((n) => n.type === 'file'), (logs.x + ch.x) / 2 + 120, H / 2 - 40, 140);
+  const ga = S.get('g:apps') || { x: W / 2, y: H / 2 - 260 };
+  place(sim.filter((n) => n.type === 'kind'), ga.x, ga.y, 120);
+  sim.filter((n) => n.type === 'portal').forEach((n) => { const k = S.get(`kind:${n.kind}`) || ga; const a = rand() * Math.PI * 2; n.x = k.x + Math.cos(a) * 60; n.y = k.y + Math.sin(a) * 60; });
+  const calls = S.get('g:calls') || { x: W / 2, y: H / 2 + 260 };
+  place(sim.filter((n) => n.type === 'call'), calls.x, calls.y, 90);
+})();
+const simLinks = D.links.map((l) => ({ ...l, s: S.get(l.source), t: S.get(l.target) })).filter((l) => l.s && l.t);
+const LEN = { has: 230, kind: 110, app: 70, category: 120, event: 50, fix: 150, feature: 150, ops: 150, changed: 130, 'seen in': 170, call: 90, 'during call': 160, in: 120 };
+const linkLen = (l) => LEN[l.rel] || (l.rel.startsWith('logged at') ? 150 : 140);
+const linkStr = (l) => (['event', 'category', 'has', 'call', 'kind', 'app'].includes(l.rel) ? 0.08 : 0.02);
+
+function visible(n) {
+  if (!shown.has(n.type)) return false;
+  if (n.type === 'event' && !n.seen && !showUnseen) return false;
+  return true;
+}
+function tick(alpha) {
+  const vis = sim.filter((n) => n.vis);
+  for (let i = 0; i < vis.length; i++) {
+    const a = vis[i];
+    for (let j = i + 1; j < vis.length; j++) {
+      const b = vis[j];
+      let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+      if (d2 < 1) { dx = (i - j) * 0.5 + 0.1; dy = 0.3; d2 = dx * dx + dy * dy; }
+      if (d2 > 160000) continue;
+      const d = Math.sqrt(d2);
+      const min = a.r + b.r + 6;
+      let f = (900 / d2) * alpha;
+      if (d < min) f += ((min - d) / d) * 0.5;
+      const fx = dx * f, fy = dy * f;
+      a.vx -= fx; a.vy -= fy; b.vx += fx; b.vy += fy;
+    }
+  }
+  for (const l of simLinks) {
+    if (!l.s.vis || !l.t.vis) continue;
+    const dx = l.t.x - l.s.x, dy = l.t.y - l.s.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const f = ((d - linkLen(l)) / d) * linkStr(l) * alpha;
+    l.s.vx += dx * f; l.s.vy += dy * f; l.t.vx -= dx * f; l.t.vy -= dy * f;
+  }
+  for (const n of vis) {
+    n.vx += (W / 2 - n.x) * 0.002 * alpha; n.vy += (H / 2 - n.y) * 0.002 * alpha;
+    if (n.fixed || n === dragging) { n.vx = n.vy = 0; continue; }
+    n.vx *= 0.6; n.vy *= 0.6;
+    n.x += Math.max(-30, Math.min(30, n.vx)); n.y += Math.max(-30, Math.min(30, n.vy));
+  }
+}
+
+const gL = $('#g-links'), gN = $('#g-nodes'), gT = $('#g-labels');
+const linkEls = simLinks.map((l) => { const e = el('line', { class: 'lk' }); gL.appendChild(e); return e; });
+const nodeEls = new Map();
+const labelEls = new Map();
+for (const n of sim) {
+  const g = el('g', { class: 'nd', tabindex: '0', role: 'button', 'aria-label': `${n.type} ${n.label}` });
+  const c = color(n);
+  let shape;
+  if (n.type === 'fix' || n.type === 'call') shape = el('rect', { x: -n.r, y: -n.r, width: n.r * 2, height: n.r * 2, rx: 3, fill: c });
+  else if (n.type === 'file') shape = el('rect', { x: -n.r * 0.8, y: -n.r * 0.8, width: n.r * 1.6, height: n.r * 1.6, transform: 'rotate(45)', fill: c });
+  else if (n.type === 'event' && !n.seen) shape = el('circle', { r: n.r, fill: 'none', stroke: c, 'stroke-width': 1.5, 'stroke-dasharray': '2 2' });
+  else shape = el('circle', { r: n.r, fill: c });
+  if (n.type === 'portal') { g.appendChild(shape); shape = el('circle', { r: n.r + 3, fill: 'none', stroke: c, 'stroke-width': 1.2 }); }
+  g.appendChild(shape);
+  const t = el('title', {}); t.textContent = n.type === 'event' ? `${n.label} · ${n.count} time(s)` : n.label; g.appendChild(t);
+  g.addEventListener('pointerdown', (e) => startDrag(e, n));
+  g.addEventListener('click', (e) => { e.stopPropagation(); if (!moved) select(n.id); });
+  g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.id); } });
+  g.addEventListener('pointerenter', () => hover(n.id));
+  g.addEventListener('pointerleave', () => hover(null));
+  gN.appendChild(g);
+  nodeEls.set(n.id, g);
+  const big = ['hub', 'group', 'category', 'fix', 'kind'].includes(n.type);
+  const lab = el('text', { class: `n-label${big ? ' big' : ''}`, 'text-anchor': 'middle' });
+  lab.textContent = n.label;
+  gT.appendChild(lab);
+  labelEls.set(n.id, lab);
+}
+
+function draw() {
+  simLinks.forEach((l, i) => {
+    const e = linkEls[i];
+    const v = l.s.vis && l.t.vis;
+    e.style.display = v ? '' : 'none';
+    if (v) { e.setAttribute('x1', l.s.x); e.setAttribute('y1', l.s.y); e.setAttribute('x2', l.t.x); e.setAttribute('y2', l.t.y); }
+  });
+  for (const n of sim) {
+    const g = nodeEls.get(n.id), lab = labelEls.get(n.id);
+    g.style.display = n.vis ? '' : 'none';
+    g.setAttribute('transform', `translate(${n.x},${n.y})`);
+    const showLab = n.vis && (n.type !== 'event' || n.seen || focusSet.has(n.id));
+    lab.style.display = showLab ? '' : 'none';
+    lab.setAttribute('x', n.x); lab.setAttribute('y', n.y + n.r + 12);
+  }
+}
+let alpha = 1, running = false;
+function run(a = 1) {
+  alpha = Math.max(alpha, a);
+  if (running) return;
+  running = true;
+  const step = () => {
+    for (let k = 0; k < 2; k++) tick(alpha);
+    alpha *= 0.985;
+    draw();
+    if (alpha > 0.02 || dragging) requestAnimationFrame(step); else running = false;
+  };
+  requestAnimationFrame(step);
+}
+function applyVisibility() {
+  for (const n of sim) n.vis = visible(n);
+  run(0.6);
+  if (selected && !S.get(selected).vis) select(null);
+  highlight();
+}
+
+// pan / zoom
+const svg = $('#svg'), vp = $('#vp');
+let view = { x: 0, y: 0, k: 1 }, fitted = false;
+const setView = () => { vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`); vp.style.setProperty('--inv', Math.min(1.8, Math.max(0.6, 1 / view.k)).toFixed(3)); };
+function fit() {
+  const vis = sim.filter((n) => n.vis);
+  const box = svg.getBoundingClientRect();
+  if (!vis.length || !box.width) return;
+  const xs = vis.map((n) => n.x), ys = vis.map((n) => n.y);
+  const x0 = Math.min(...xs) - 60, x1 = Math.max(...xs) + 60, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 50;
+  const k = Math.min(box.width / (x1 - x0), (box.height - 50) / (y1 - y0), 2);
+  view = { k, x: (box.width - (x1 + x0) * k) / 2, y: 50 + (box.height - 50 - (y1 + y0) * k) / 2 };
+  setView();
+  fitted = true;
+}
+$('#fit').addEventListener('click', fit);
+svg.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const k = Math.max(0.2, Math.min(5, view.k * Math.exp(-e.deltaY * 0.0015)));
+  view.x = mx - ((mx - view.x) * k) / view.k; view.y = my - ((my - view.y) * k) / view.k; view.k = k;
+  setView();
+}, { passive: false });
+let dragging = null, panning = null, moved = false;
+const toWorld = (e) => { const r = svg.getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.k, y: (e.clientY - r.top - view.y) / view.k }; };
+function startDrag(e, n) { e.stopPropagation(); dragging = n; moved = false; svg.setPointerCapture(e.pointerId); svg.classList.add('drag'); }
+svg.addEventListener('pointerdown', (e) => { panning = { x: e.clientX - view.x, y: e.clientY - view.y }; moved = false; svg.setPointerCapture(e.pointerId); svg.classList.add('drag'); });
+svg.addEventListener('pointermove', (e) => {
+  if (dragging) { const p = toWorld(e); dragging.x = p.x; dragging.y = p.y; dragging.fixed = true; moved = true; run(0.3); }
+  else if (panning) { view.x = e.clientX - panning.x; view.y = e.clientY - panning.y; moved = true; setView(); }
+});
+svg.addEventListener('pointerup', () => { dragging = null; panning = null; svg.classList.remove('drag'); });
+svg.addEventListener('click', () => { if (!moved) select(null); });
+
+// selection and highlighting
+let selected = null, hovered = null, focusSet = new Set();
+function highlight() {
+  const center = hovered || selected;
+  focusSet = new Set();
+  if (center) { focusSet.add(center); adj.get(center).forEach((a) => focusSet.add(a.id)); }
+  for (const n of sim) {
+    const dim = center && !focusSet.has(n.id);
+    nodeEls.get(n.id).classList.toggle('dim', !!dim);
+    nodeEls.get(n.id).classList.toggle('sel', n.id === selected);
+    labelEls.get(n.id).classList.toggle('dim', !!dim);
+  }
+  simLinks.forEach((l, i) => {
+    const on = center && (l.source === center || l.target === center);
+    linkEls[i].classList.toggle('hi', !!on);
+    linkEls[i].classList.toggle('dim', !!center && !on);
+  });
+  draw();
+}
+function hover(id) { hovered = id; highlight(); }
+function select(id, center) {
+  selected = id;
+  if (id) {
+    const n = S.get(id);
+    if (n && !n.vis) { shown.add(n.type); if (n.type === 'event' && !n.seen) { showUnseen = true; $('#unseen').setAttribute('aria-pressed', 'true'); } document.querySelectorAll('#chips .chip').forEach((b) => b.setAttribute('aria-pressed', String(shown.has(b.dataset.type)))); applyVisibility(); }
+    if (center && n) { const r = svg.getBoundingClientRect(); view.x = r.width / 2 - n.x * view.k; view.y = r.height / 2 - n.y * view.k; setView(); }
+  }
+  renderDetail(id);
+  highlight();
+}
+$('#q').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) return;
+  const n = sim.find((x) => x.label.toLowerCase() === q) || sim.find((x) => x.label.toLowerCase().includes(q) && x.vis) || sim.find((x) => x.label.toLowerCase().includes(q));
+  if (n) select(n.id, true);
+});
+
+/* ------------------------------------------------------------ details */
+const detail = $('#detail');
+detail.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) select(b.dataset.go, true); });
+function neighbours(id, type) { return adj.get(id).filter((a) => byId.get(a.id).type === type); }
+function nlist(id, type, emptyText) {
+  const list = neighbours(id, type);
+  if (!list.length) return `<p class="empty">${esc(emptyText)}</p>`;
+  return `<ul class="plain linklist">${list.map((a) => { const n = byId.get(a.id); const per = n.type === 'event' && id.startsWith('p:') ? (evByKey.get(n.id.slice(2)).portals[id.slice(2)] || 0) : null;
+    const extra = n.type === 'event' ? ` · ${fmtN(per != null ? per : n.count)}×` : ''; return `<li><button data-go="${esc(n.id)}">${esc(n.type === 'file' ? n.path : n.label)}</button> <span class="kind">${esc(a.rel)}${esc(extra)}</span></li>`; }).join('')}</ul>`;
+}
+function levelsHtml(levels) { return Object.entries(levels).sort((a, b) => LV[b[0]] - LV[a[0]]).map(([l, n]) => `<span class="pill lv-${esc(l)}">${esc(l)} ${fmtN(n)}</span>`).join('') || '<span class="empty">none yet</span>'; }
+function renderDetail(id) {
+  if (!id) {
+    const T = D.totals;
+    detail.innerHTML = `<span class="kind">Overview</span><h2>OneTask: logs, fixes and code</h2>
+      <p>The graph links what the logs recorded to the code that logs it and to the changes made to fix things.</p>
+      <div class="sec"><h3>How to read it</h3><ul class="plain">
+        <li><b>Circles</b> are log events. Colour is the worst level seen (<span class="lv-error">error</span>, <span class="lv-warn">warning</span>, <span class="lv-info">info</span>); size is how often. Dashed means it can be logged but hasn't happened yet.</li>
+        <li><b>Blue circles</b> are categories (app, call, audio, share, net, system…).</li>
+        <li><b>Squares</b> are fixes (pink), features (purple) and ops changes (green); orange squares are calls.</li>
+        <li><b>Diamonds</b> are code files. An event links to the file that logs it; a fix links to the files it changed.</li>
+        <li><b>Green rings</b> are apps (every app in Settings, including ones you add), grouped under <b>cyan</b> kinds: chat, mail, ticketing, HR, tasks, web. A bigger ring means more problems.</li></ul></div>
+      <div class="sec"><h3>Right now</h3><dl class="kv">
+        <dt>Log lines</dt><dd>${fmtN(T.entries)} (${fmtN(T.warn)} warnings, ${fmtN(T.error)} errors)</dd>
+        <dt>Events</dt><dd>${T.eventsSeen} seen of ${T.eventsKnown} the code can log</dd>
+        <dt>Calls</dt><dd>${fmtN(T.calls)}</dd><dt>Reports</dt><dd>${fmtN(T.reports)}</dd>
+        <dt>Changes</dt><dd>${T.fixes} fixes, ${T.features} features and ops changes</dd></dl></div>
+      <div class="sec"><h3>Most frequent warnings and errors</h3>${topIssues()}</div>`;
+    return;
+  }
+  const n = byId.get(id);
+  let h = `<span class="kind">${esc(n.type === 'fix' ? n.kind : n.type)}</span><h2>${esc(n.type === 'file' ? n.path : n.label)}</h2>`;
+  if (n.type === 'event') {
+    const e = evByKey.get(id.slice(2));
+    h += `<div>${levelsHtml(e.levels)}</div>
+      <dl class="kv sec"><dt>Category</dt><dd><button class="linklist" style="all:unset;color:var(--accent);cursor:pointer" data-go="c:${esc(e.cat)}">${esc(e.cat)}</button></dd>
+      <dt>Happened</dt><dd>${fmtN(e.count)} time(s)${e.count !== e.logged ? ` (${fmtN(e.logged)} log lines; repeats folded)` : ''}</dd>
+      <dt>First</dt><dd>${esc(fmtT(e.first)) || '—'}</dd><dt>Last</dt><dd>${esc(fmtT(e.last)) || '—'}</dd>
+      <dt>Can log as</dt><dd>${esc(e.canLevels.join(', ') || '—')}</dd></dl>
+      <div class="sec"><h3>Messages</h3>${e.msgs.length ? `<ul class="plain">${e.msgs.slice().reverse().map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : '<p class="empty">Not logged yet.</p>'}</div>
+      ${Object.keys(e.hosts).length ? `<div class="sec"><h3>Sites</h3><ul class="plain">${Object.entries(e.hosts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<li>${esc(k)} · ${fmtN(v)}</li>`).join('')}</ul></div>` : ''}
+      ${e.lastData ? `<div class="sec"><h3>Latest data</h3><pre class="code">${esc(JSON.stringify(e.lastData, null, 2))}</pre></div>` : ''}
+      <div class="sec"><h3>Logged by (code)</h3>${e.src.length ? `<ul class="plain linklist">${e.src.map((s) => `<li><button data-go="f:${esc(s.file)}">${esc(s.file)}</button>:${s.line}</li>`).join('')}</ul>` : '<p class="empty">Not found in the source (older code?).</p>'}</div>
+      <div class="sec"><h3>Related fixes</h3>${nlist(id, 'fix', 'None linked.')}</div>
+      <div class="sec"><h3>Apps</h3>${nlist(id, 'portal', 'Not tied to an app.')}</div>
+      ${e.times.length ? `<div class="sec"><h3>Recent times</h3><p class="mono">${e.times.slice().reverse().slice(0, 20).map((t) => esc(t.slice(11, 19))).join(' · ')}</p></div>` : ''}`;
+  } else if (n.type === 'fix') {
+    h += fixCard(fixById.get(id.slice(2)), true);
+  } else if (n.type === 'file') {
+    h += `<div class="sec"><h3>Changed by</h3>${nlist(id, 'fix', 'No recorded change touched this file.')}</div><div class="sec"><h3>Logs these events</h3>${nlist(id, 'event', 'This file logs nothing.')}</div>`;
+  } else if (n.type === 'category') {
+    h += `<p>${esc(n.info)}</p><dl class="kv"><dt>Total</dt><dd>${fmtN(n.count)} time(s)</dd></dl><div class="sec"><h3>Events</h3>${nlist(id, 'event', 'No events.')}</div>`;
+  } else if (n.type === 'portal') {
+    h += `<dl class="kv sec"><dt>Kind</dt><dd>${n.kind ? `<button style="all:unset;color:var(--accent);cursor:pointer" data-go="kind:${esc(n.kind)}">${esc((D.kindInfo || {})[n.kind] || n.kind)}</button>` : '—'}</dd>
+      ${n.host ? `<dt>Site</dt><dd>${esc(n.host)}</dd>` : ''}${n.probe ? `<dt>Dashboard data</dt><dd>${esc(n.probe)}</dd>` : ''}
+      <dt>Log lines</dt><dd>${fmtN(n.count)}</dd><dt>Problems</dt><dd>${fmtN(n.issues)}</dd>${n.enabled === false ? '<dt>State</dt><dd>turned off in Settings</dd>' : ''}${n.fromLogs ? '<dt>Note</dt><dd>Not in Settings now (removed or renamed)</dd>' : ''}</dl>
+      <div class="sec"><h3>What is watched for this app</h3><p>${esc(watchText(n.kind))}</p></div>
+      <div class="sec"><h3>Events in this app</h3>${nlist(id, 'event', 'Nothing logged yet.')}</div><div class="sec"><h3>Calls</h3>${nlist(id, 'call', 'None.')}</div>`;
+  } else if (n.type === 'kind') {
+    h += `<p>${esc(watchText(n.kind))}</p><div class="sec"><h3>Apps of this kind</h3>${nlist(id, 'portal', 'None.')}</div>`;
+  } else if (n.type === 'call') {
+    h += callCard(callById.get(id.slice(2)));
+  } else {
+    h += `<div class="sec"><h3>Connected</h3><ul class="plain linklist">${adj.get(id).map((a) => `<li><button data-go="${esc(a.id)}">${esc(byId.get(a.id).label)}</button></li>`).join('')}</ul></div>`;
+  }
+  detail.innerHTML = h;
+}
+function watchText(kind) {
+  const all = 'For every app: reachable or not, sign-in needed, dashboard read failing or stale, working again, auto sign-in, failed saves/sends/uploads to its own servers, expired sessions (repeated 401/403), server errors (5xx), lost connection, downloads, slow loads, crashes and freezes, script errors, memory and CPU.';
+  const extra = {
+    chat: ' Chat & calls: chat-count reads, messages that may not have gone out, and full call quality (mic, screen share, delay, loss, freezes).',
+    mail: ' Mail: unread-mail reads, sending or saving that failed, mail sync interrupted.',
+    ticketing: ' Ticketing: issue/ticket query failures, saves, comments and attachment uploads that failed (including "too large"), queries that may fail when the server errors.',
+    hr: ' HR: saves and submissions that failed, unread-count reads.',
+    tasks: ' Tasks: challenge and task reads, saves that failed.',
+    web: ' Any other web app: the checks above, worded generally.',
+  }[kind] || '';
+  return all + extra;
+}
+function topIssues() {
+  const list = D.events.filter((e) => (e.levels.warn || 0) + (e.levels.error || 0) > 0).sort((a, b) => ((b.levels.error || 0) * 1000 + (b.levels.warn || 0)) - ((a.levels.error || 0) * 1000 + (a.levels.warn || 0))).slice(0, 8);
+  if (!list.length) return '<p class="empty">No warnings or errors logged.</p>';
+  const pick = (lv) => Object.fromEntries(['error', 'warn'].filter((k) => lv[k]).map((k) => [k, lv[k]]));
+  return `<ul class="plain linklist">${list.map((e) => `<li><button data-go="e:${esc(e.key)}">${esc(e.event)}</button> ${levelsHtml(pick(e.levels))}</li>`).join('')}</ul>`;
+}
+
+/* ---------------------------------------------------------- fix cards */
+function diffHtml(c) {
+  if (c.missing) return `<p class="empty">Commit ${esc(c.hash)} not found (no git history here).</p>`;
+  const stat = c.stat.map((s) => `<div>${esc(s.file)} <span class="p">+${s.add}</span> <span class="m">−${s.del}</span></div>`).join('');
+  let body = '';
+  if (c.skipped) body = `<p class="empty" style="padding:8px 10px">${esc(c.skipped)}</p>`;
+  else body = c.files.map((f) => `<div class="dfile"><div class="fn">${esc(f.file)}</div><div class="dlines mono">${f.lines.map((l) => `<div class="dl ${l.startsWith('@@') ? 'h' : l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : ''}">${esc(l) || ' '}</div>`).join('')}${f.more ? `<div class="dl h">… ${f.more} more lines</div>` : ''}</div></div>`).join('');
+  return `<details class="diff"><summary><span class="mono">${esc(c.hash)}</span> · ${esc(c.date)} · ${esc(c.subject)} — full diff</summary><div class="statrow" style="padding:4px 10px">${stat}</div>${body}</details>`;
+}
+function fixCard(f, compact) {
+  if (!f) return '';
+  const pending = !/^live$/.test(f.status || '');
+  const changes = (f.changes || []).map((c) => `<div class="sec"><div><b class="mono">${esc(c.file)}</b> — ${esc(c.note)}</div><pre class="code">${esc(c.code)}</pre></div>`).join('');
+  const tri = compact
+    ? `${f.symptom ? `<div class="sec"><h3>What you saw</h3><p>${esc(f.symptom)}</p></div>` : ''}${f.cause ? `<div class="sec"><h3>Root cause</h3><p>${esc(f.cause)}</p></div>` : ''}<div class="sec"><h3>What was changed</h3><p>${esc(f.fix)}</p></div>`
+    : `<div class="tri"><div><h3>What you saw</h3>${esc(f.symptom) || '<span class="empty">—</span>'}</div><div><h3>Root cause</h3>${esc(f.cause) || '<span class="empty">Not a fault: new feature or upkeep.</span>'}</div><div><h3>What was changed</h3>${esc(f.fix)}</div></div>`;
+  return `${compact ? '' : `<span class="kind kind-${esc(f.kind)}">${esc(f.kind)}</span><h2>${esc(f.title)}</h2>`}
+    <div class="meta"><span>${esc(f.date)}</span><span class="status ${pending ? 'pending' : ''}">${esc(f.status)}</span><span>${(f.commits || []).map((c) => `<span class="mono">${esc(c)}</span>`).join(', ')}</span></div>
+    ${tri}
+    ${f.system && f.system.length ? `<div class="sec"><h3>Outside the code</h3><ul class="plain">${f.system.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
+    <div class="sec"><h3>How it was checked</h3><ul class="plain">${(f.verify || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>
+    <div class="sec"><h3>Files</h3><p class="mono">${(f.files || []).map(esc).join(' · ')}</p></div>
+    ${changes ? `<div class="sec"><h3>Key changes</h3>${changes}</div>` : ''}
+    ${f.events && f.events.length ? `<div class="sec"><h3>Log events to watch</h3><ul class="plain linklist">${f.events.map((ev) => { const e = D.events.find((x) => x.event === ev); return e ? `<li><button data-go="e:${esc(e.key)}" data-tabgo="1">${esc(ev)}</button> · ${fmtN(e.count)}×</li>` : `<li>${esc(ev)}</li>`; }).join('')}</ul></div>` : ''}
+    <div class="sec"><h3>Code</h3>${(f.commitInfo || []).map(diffHtml).join('') || '<p class="empty">No commit recorded.</p>'}</div>`;
+}
+$('#fixlist').innerHTML = D.fixes.slice().reverse().map((f) => `<article class="card">${fixCard(f, false)}</article>`).join('') || '<p class="empty">No entries in docs/fixes.json.</p>';
+$('#fixlist').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { showTab('graph'); select(b.dataset.go, true); } });
+
+/* ----------------------------------------------------------- timeline */
+const catSel = $('#t-cat');
+[...new Set(D.timeline.map((t) => t.cat))].sort().forEach((c) => { const o = document.createElement('option'); o.value = c; o.textContent = c; catSel.appendChild(o); });
+const kindSel = $('#t-kind');
+[...new Set(D.timeline.map((t) => t.kind).filter(Boolean))].sort().forEach((k) => { const o = document.createElement('option'); o.value = k; o.textContent = (D.kindInfo || {})[k] || k; kindSel.appendChild(o); });
+function renderTimeline() {
+  const min = +$('#t-level').value, cat = catSel.value, kind = kindSel.value, q = $('#t-q').value.trim().toLowerCase();
+  const rows = D.timeline.filter((t) => LV[t.level] >= min && (!cat || t.cat === cat) && (!kind || t.kind === kind) && (!q || `${t.event} ${t.msg} ${t.portal}`.toLowerCase().includes(q))).reverse();
+  const cap = rows.slice(0, 2000);
+  let day = '', h = '';
+  for (const t of cap) {
+    const d = t.ts.slice(0, 10);
+    if (d !== day) { day = d; h += `<tr class="day"><td colspan="6">${esc(d)}</td></tr>`; }
+    h += `<tr class="clk" data-ev="${esc(`${t.cat}:${t.event}`)}"><td class="mono">${esc(t.ts.slice(11, 19))}</td><td><span class="pill lv-${esc(t.level)}">${esc(t.level)}</span></td><td>${esc(t.cat)}</td><td class="mono">${esc(t.event)}</td><td>${esc(t.portal)}</td><td>${esc(t.msg)}${t.repeats ? ` <span class="kind">+${t.repeats} repeats folded</span>` : ''}</td></tr>`;
+  }
+  $('#t-body').innerHTML = h || '<tr><td colspan="6" class="empty">Nothing matches.</td></tr>';
+  $('#t-count').textContent = `${fmtN(rows.length)} line(s)${rows.length > cap.length ? `, newest ${cap.length} shown` : ''}`;
+}
+['#t-level', '#t-cat', '#t-kind', '#t-q'].forEach((s) => $(s).addEventListener('input', renderTimeline));
+$('#t-body').addEventListener('click', (e) => { const r = e.target.closest('tr[data-ev]'); if (r) { showTab('graph'); select(`e:${r.dataset.ev}`, true); } });
+renderTimeline();
+
+/* ------------------------------------------------------------- events */
+let eSort = 'count';
+function renderEvents() {
+  const list = D.events.slice().sort((a, b) => eSort === 'count' ? b.count - a.count || a.event.localeCompare(b.event) : eSort === 'last' ? String(b.last || '').localeCompare(String(a.last || '')) : String(a[eSort]).localeCompare(String(b[eSort])));
+  $('#e-body').innerHTML = list.map((e) => `<tr class="clk ${e.count ? '' : 'unseen'}" data-ev="${esc(e.key)}"><td class="mono">${esc(e.event)}</td><td>${esc(e.cat)}</td><td>${e.canLevels.map((l) => `<span class="pill lv-${esc(l)}">${esc(l)}</span>`).join('')}</td><td class="num">${fmtN(e.count)}</td><td class="mono">${esc(fmtT(e.last))}</td><td class="mono">${e.src.map((s) => `${esc(s.file)}:${s.line}`).join('<br>')}</td></tr>`).join('');
+}
+document.querySelectorAll('#v-events th[data-sort]').forEach((th) => th.addEventListener('click', () => { eSort = th.dataset.sort; renderEvents(); }));
+$('#e-body').addEventListener('click', (e) => { const r = e.target.closest('tr[data-ev]'); if (r) { showTab('graph'); select(`e:${r.dataset.ev}`, true); } });
+renderEvents();
+
+/* -------------------------------------------------------------- calls */
+function callCard(c) {
+  if (!c) return '';
+  const s = c.summary || {};
+  const dur = c.end ? Math.round((Date.parse(c.end) - Date.parse(c.start)) / 1000) : null;
+  return `<dl class="kv sec"><dt>App</dt><dd>${esc(c.name || c.portal)}</dd><dt>Start</dt><dd>${esc(fmtT(c.start))}</dd><dt>End</dt><dd>${c.end ? esc(fmtT(c.end)) : '<span class="empty">no end logged (OneTask closed or call still on)</span>'}</dd>
+    ${dur != null ? `<dt>Length</dt><dd>${Math.floor(dur / 60)} min ${dur % 60} s</dd>` : ''}</dl>
+    ${c.summary ? `<div class="sec"><h3>Summary</h3><pre class="code">${esc(JSON.stringify(s, null, 2))}</pre></div>` : ''}
+    <div class="sec"><h3>Problems during the call</h3>${c.issues.length ? `<ul class="plain">${c.issues.map((i) => `<li><span class="mono">${esc(i.ts.slice(11, 19))}</span> <span class="pill lv-${esc(i.level)}">${esc(i.level)}</span> <b class="mono">${esc(i.event)}</b> ${esc(i.msg)}</li>`).join('')}</ul>` : '<p class="empty">None logged.</p>'}</div>`;
+}
+$('#calllist').innerHTML = D.calls.slice().reverse().map((c) => `<article class="card"><span class="kind">call</span><h2>${esc(c.name || c.portal)} call at ${esc(fmtT(c.start))}</h2>${callCard(c)}</article>`).join('') || '<p class="empty">No calls logged yet. Calls in Teams (or any app in OneTask) show up here with their statistics and any problems.</p>';
+
+/* --------------------------------------------------------------- start */
+for (const n of sim) n.vis = visible(n);
+for (let i = 0; i < 260; i++) tick(1 - i / 300);
+draw();
+fit();
+renderDetail(null);
+window.addEventListener('resize', () => fit());
+</script>
+</body>
+</html>

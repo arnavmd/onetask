@@ -1,0 +1,19 @@
+[Unit]
+Description=OneTask local server (dashboard + notes) on 127.0.0.1:4799
+After=network.target
+
+[Service]
+Type=simple
+# @HOME@ is the install folder (install.sh fills it in). "current" is the running version;
+# OneTask restarts this service itself after an update or a rollback.
+WorkingDirectory=@HOME@
+Environment=ELECTRON_RUN_AS_NODE=1
+Environment=ONETASK_DATA=@HOME@/data
+Environment=ONETASK_SETTINGS=@HOME@/config/settings.json
+ExecStart=@HOME@/runtime/current/electron @HOME@/current/server/server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

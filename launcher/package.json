@@ -1,0 +1,8 @@
+{
+  "name": "onetask",
+  "productName": "OneTask",
+  "description": "OneTask loader: runs the installed OneTask version",
+  "version": "1.0.0",
+  "main": "loader.js",
+  "private": true
+}

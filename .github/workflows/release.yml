@@ -1,0 +1,54 @@
+# Publishes a release when a version tag (v1.2.3) is pushed: tests on Linux and Windows,
+# builds the update package and the Linux and Windows installs, signs, and creates the
+# GitHub release. Installed copies of OneTask offer it within 12 hours.
+#
+# Needs one repository secret: ONETASK_SIGNING_KEY, the private key that matches
+# config/update-key.pem (made once with: node tools/new-signing-key.js).
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: bash tools/get-windows-electron.sh electron-win.zip
+      - name: Build and sign
+        env:
+          ONETASK_SIGNING_KEY: ${{ secrets.ONETASK_SIGNING_KEY }}
+        run: node tools/package.js --windows-electron electron-win.zip
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e "process.stdout.write(require('./dist/latest.json').notes || 'See CHANGELOG.md')" > notes.md
+          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/onetask-* dist/latest.json dist/SHA256SUMS.txt \
+            --title "OneTask ${GITHUB_REF_NAME#v}" --notes-file notes.md $pre

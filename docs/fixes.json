@@ -1,0 +1,954 @@
+{
+  "about": "Every problem fixed and feature added in OneTask, with the cause, the code that changed and how it was checked. tools/knowledge-graph.js reads this file, the diagnostics logs and the git history of ~/onetask-test, and draws them as one graph. Add an entry here whenever a change goes live.",
+  "entries": [
+    {
+      "id": "redesign",
+      "kind": "feature",
+      "label": "Redesign",
+      "date": "2026-12-21",
+      "title": "Redesign: Today, sidebar, Capture, Tasks, Notes, Settings",
+      "symptom": "OneTask needed a single dashboard, faster capture of notes and tasks, and a cleaner app sidebar.",
+      "cause": "",
+      "fix": "Rebuilt the page around a Today dashboard, a sidebar of apps with live counts, a Capture box, Tasks, Notes and Settings, with shared helpers in web/core.js and tests.",
+      "commits": [
+        "ece332d"
+      ],
+      "files": [
+        "web/app.js",
+        "web/core.js",
+        "web/styles.css",
+        "web/index.html",
+        "web/probes.js",
+        "server/store.js",
+        "server/server.js"
+      ],
+      "system": [],
+      "verify": [
+        "Unit tests for core helpers, store and server",
+        "Checked against the mock server on port 4800"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": []
+    },
+    {
+      "id": "teams-unread",
+      "kind": "fix",
+      "label": "Teams unread count",
+      "date": "2026-12-22",
+      "title": "Teams showed 0 unread while its tab said (1); no marker on the icon",
+      "symptom": "Hovering Teams said \"0 unread chats\" although Teams' own title showed (1). In the narrow sidebar nothing showed that a message was waiting.",
+      "cause": "The count preferred the number read from Teams' chat list. That read missed chats whose label does not say \"unread\" (Teams only shows them in bold) and could be minutes old, so it beat the correct tab-title count.",
+      "fix": "Use the larger of the tab-title count and the chat-list count. Treat a chat with a bold name as unread. Show a small dot on chat apps (Teams, custom portals) in the narrow sidebar when anything is unread.",
+      "commits": [
+        "17054f3"
+      ],
+      "files": [
+        "web/app.js",
+        "web/probes.js",
+        "web/styles.css"
+      ],
+      "system": [],
+      "verify": [
+        "Tooltip and badge showed 1 with Teams showing (1)",
+        "Dot visible on the Teams icon in the narrow sidebar"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "web/app.js",
+          "note": "metric(): take the larger count",
+          "code": "const chats = d && d.unreadChats != null ? d.unreadChats : 0;\nconst title = st.titleCount != null ? st.titleCount : 0;\nn = Math.max(chats, title);"
+        },
+        {
+          "file": "web/probes.js",
+          "note": "Teams probe: a bold chat name counts as unread",
+          "code": "unread: /unread/i.test(lab) || (!!lines[0] && bold(e, lines[0])),  // bold = fontWeight >= 600"
+        },
+        {
+          "file": "web/app.js",
+          "note": "renderSide(): unread dot on the icon",
+          "code": "${m && m.n > 0 && (p.probe === 'teams' || p.probe === 'generic') ? '<i class=\"cdot\"></i>' : ''}"
+        }
+      ]
+    },
+    {
+      "id": "capture-hotkey",
+      "kind": "fix",
+      "label": "Capture shortcut",
+      "date": "2026-12-22",
+      "title": "Universal Capture shortcut (N clashes with Outlook)",
+      "symptom": "N opens Capture in OneTask but means \"new mail\" inside Outlook, and Ctrl+Shift+Space did nothing from other windows.",
+      "cause": "On Ubuntu's Wayland desktop (GNOME 46) apps cannot grab keys system-wide: there is no global-shortcuts portal, yet Electron's register() still reported success, so OneTask stopped handling the key itself.",
+      "fix": "Ctrl+Shift+Space is always handled inside OneTask and every app in it. capture.sh (with --capture or --task) signals the running window, and a GNOME custom shortcut runs it from anywhere on the desktop.",
+      "commits": [
+        "d1f4073"
+      ],
+      "files": [
+        "electron/main.js",
+        "capture.sh",
+        "web/app.js",
+        "README.md"
+      ],
+      "system": [
+        "GNOME custom shortcut \"OneTask Capture\" = Ctrl+Shift+Space, runs ~/onetask/capture.sh"
+      ],
+      "verify": [
+        "Shortcut opened Capture from Outlook inside OneTask and from other desktop windows"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "Never trust register() on Wayland",
+          "code": "if (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') hotkeyRegistered = false;"
+        },
+        {
+          "file": "electron/main.js",
+          "note": "handleKeys(): always catch the key inside apps",
+          "code": "if (ctrl && input.shift && !input.alt && input.code === 'Space') { e.preventDefault(); focusWindow(); send('quick-note'); return; }"
+        },
+        {
+          "file": "capture.sh",
+          "note": "Desktop shortcut entry point",
+          "code": "exec systemd-run --user --collect --quiet --unit=\"onetask-app-$(date +%s%N)\" \"$dir/start.sh\" \"${1:---capture}\""
+        }
+      ]
+    },
+    {
+      "id": "downloads-list",
+      "kind": "fix",
+      "label": "Downloads list",
+      "date": "2026-12-22",
+      "title": "No way to see what each app downloaded",
+      "symptom": "Files downloaded from Jira, Outlook and the other apps vanished into the folder with no list in OneTask.",
+      "cause": "Downloads from app pages were left to Electron's defaults; nothing recorded them.",
+      "fix": "Every app session reports its downloads (will-download). OneTask keeps the last 200 in data/downloads.json and shows them in a header menu with a chip per app, progress, open, show in folder and remove.",
+      "commits": [
+        "7acc06d"
+      ],
+      "files": [
+        "electron/main.js",
+        "electron/preload.js",
+        "web/app.js",
+        "web/styles.css"
+      ],
+      "system": [],
+      "verify": [
+        "Same-name files get (1), (2)…",
+        "Blob downloads listed",
+        "Remove from list",
+        "App filter chips"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "watchDownloads(ses): record each download with its app",
+          "code": "ses.on('will-download', (_e, item) => {\n  const d = { name, path, host: hostOf(item.getURL()), portal: portalOf(ses), state: 'progressing', … };\n  downloads.unshift(d);  // saved to data/downloads.json, max 200\n});"
+        }
+      ]
+    },
+    {
+      "id": "electron-drop",
+      "kind": "fix",
+      "label": "Drag and drop",
+      "date": "2026-12-22",
+      "title": "Drag and drop of files into apps (e.g. a zip into Jira) did nothing",
+      "symptom": "Dropping a file from the Files app onto Jira or any other app did nothing.",
+      "cause": "A bug in Electron 45.8.x on Wayland: it answers the desktop's drop offer with an action GNOME rejects (XdndActionAsk), so the drop is refused. Plain Electron 45.8.2 failed the same test; 45.7.0 accepted it.",
+      "fix": "Pinned Electron to exactly 45.7.0 (no ^) so updates cannot bring the bug back.",
+      "commits": [
+        "38d1359"
+      ],
+      "files": [
+        "package.json",
+        "package-lock.json"
+      ],
+      "system": [
+        "Electron 45.7.0 installed in ~/onetask/node_modules"
+      ],
+      "verify": [
+        "Test page: OneTask on Wayland failed, on X11 failed, plain 45.8.2 failed, plain 45.7.0 worked (confirmed by you)",
+        "Drop into Jira worked after the switch"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "package.json",
+          "note": "Exact version pin",
+          "code": "-    \"electron\": \"^45.8.2\"\n+    \"electron\": \"45.7.0\""
+        }
+      ]
+    },
+    {
+      "id": "download-ask",
+      "kind": "fix",
+      "label": "Ask where to save",
+      "date": "2026-12-22",
+      "title": "Downloads saved without asking where",
+      "symptom": "Files went straight to ~/Downloads; you wanted to pick the place each time, with a default folder and an on/off switch.",
+      "cause": "The first downloads change saved automatically to keep the list simple.",
+      "fix": "Ask where to save each file (on by default) using Electron's Save dialog. Settings > General has the switch and a default folder; a missing folder falls back to ~/Downloads with a warning.",
+      "commits": [
+        "c074c9d"
+      ],
+      "files": [
+        "electron/main.js",
+        "electron/preload.js",
+        "web/app.js",
+        "web/styles.css"
+      ],
+      "system": [],
+      "verify": [
+        "Ask mode waits for the dialog and lists the file only after saving",
+        "Ask off saves to the chosen folder",
+        "Missing folder falls back with a warning"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "will-download: dialog or straight save",
+          "code": "if (prefs.ask) item.setSaveDialogOptions({ title: 'Save file', defaultPath: uniquePath(dir, item.getFilename()) });\nelse { file = uniquePath(dir, item.getFilename()); item.setSavePath(file); }"
+        }
+      ]
+    },
+    {
+      "id": "zip-backups",
+      "kind": "ops",
+      "label": "Zip backups",
+      "date": "2026-12-23",
+      "title": "Backups as zips: one change backup at a time, weekly zips",
+      "symptom": "Full folder copies (onetask-backup-*, onetask-next) piled up in the home folder.",
+      "cause": "",
+      "fix": "backup.sh makes small zips in ~/onetask-backups: a change zip before each change (deleted on approval, at most 4 days) and a weekly zip every 7 days kept for 7 days, from a daily systemd timer. onetask-next became onetask-test.",
+      "commits": [
+        "fb0a3b1"
+      ],
+      "files": [
+        "backup.sh",
+        "setup/onetask-backup.service",
+        "setup/onetask-backup.timer",
+        "README.md"
+      ],
+      "system": [
+        "onetask-backup.timer enabled (12:00 daily, 10 min after boot, catches up)",
+        "Old backup folders moved to Trash"
+      ],
+      "verify": [
+        "Zip checked with unzip -t before it is kept",
+        "Expiry and never-delete-newest-weekly rules tested"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "backup.sh",
+          "note": "Expiry rules",
+          "code": "find \"$DEST\" -name 'change-*.zip' -mmin +$((4 * 1440)) -delete\nfind \"$DEST\" -name 'weekly-*.zip' -mmin +$((7 * 1440)) ! -path \"$newest\" -delete"
+        }
+      ]
+    },
+    {
+      "id": "screen-share",
+      "kind": "fix",
+      "label": "Screen sharing",
+      "date": "2026-12-23",
+      "title": "Screen sharing failed in Teams",
+      "symptom": "Teams showed a content-sharing error when you clicked Share.",
+      "cause": "Electron refuses getDisplayMedia() (NotSupportedError) unless the app supplies a handler that says what to share.",
+      "fix": "Each app session gets a display-media handler. On Wayland it opens the desktop's own Share Screen picker and shares only what you pick; on X11 OneTask asks which screen or window first.",
+      "commits": [
+        "4f3f5b5"
+      ],
+      "files": [
+        "electron/main.js"
+      ],
+      "system": [],
+      "verify": [
+        "Before: NotSupportedError",
+        "After: you picked a screen in the desktop picker and Teams got a 1920x1080 stream"
+      ],
+      "status": "live",
+      "events": [
+        "share.ended",
+        "share.stalled",
+        "share.dropping",
+        "share.lowfps",
+        "share.encode.slow",
+        "share.viewers.broken"
+      ],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "allowScreenShare(ses)",
+          "code": "ses.setDisplayMediaRequestHandler(async (_request, callback) => {\n  const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });\n  if (!sources.length) return callback({}); // picker cancelled\n  callback({ video: pick });\n});"
+        }
+      ]
+    },
+    {
+      "id": "call-pip",
+      "kind": "fix",
+      "label": "Minimized call",
+      "date": "2026-12-23",
+      "title": "Minimized Teams call window never appeared",
+      "symptom": "Leaving the call screen during a call showed no mini call window.",
+      "cause": "Electron advertises document picture-in-picture but cannot open its window (\"no window\"), so Teams' pop-out silently failed.",
+      "fix": "Hide the document picture-in-picture feature, so Teams uses its in-page mini call view as it does in browsers without it.",
+      "commits": [
+        "e665f1d"
+      ],
+      "files": [
+        "electron/main.js"
+      ],
+      "system": [],
+      "verify": [
+        "Feature hidden in the shell and in app pages; video picture-in-picture still works",
+        "You confirmed: \"i can see now\""
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "Command-line switch at start-up",
+          "code": "app.commandLine.appendSwitch('disable-blink-features', 'DocumentPictureInPictureAPI');"
+        }
+      ]
+    },
+    {
+      "id": "call-smooth",
+      "kind": "fix",
+      "label": "Call smoothness",
+      "date": "2026-12-23",
+      "title": "Calls: mic fading, stuck screen share, lag",
+      "symptom": "People could not hear you well, the screen share froze and calls lagged.",
+      "cause": "Chromium's automatic gain control lowered the system mic volume (it was at 35%). Chromium also slowed Teams when OneTask was behind another window, e.g. while presenting. Speaker selection was blocked. The machine itself is short of memory (swap full), which stalls everything.",
+      "fix": "Stop Chromium changing the mic volume; keep app pages at full speed in the background; allow speaker selection; log every blocked permission once. Mic set to 90%.",
+      "commits": [
+        "46b19d5"
+      ],
+      "files": [
+        "electron/main.js"
+      ],
+      "system": [
+        "Microphone volume 35% → 90% (wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 0.90)"
+      ],
+      "verify": [
+        "Switches reached every process; Electron's own feature list kept",
+        "Speaker selection (setSinkId) worked",
+        "Blocked permissions appear in the log"
+      ],
+      "status": "live",
+      "events": [
+        "mic.os.low",
+        "mic.volume.changed",
+        "swap.full",
+        "memory.pressure",
+        "memory.low",
+        "blocked"
+      ],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "Start-up switches",
+          "code": "app.commandLine.appendSwitch('disable-features', 'WebRtcAllowInputVolumeAdjustment');\napp.commandLine.appendSwitch('disable-renderer-backgrounding');\napp.commandLine.appendSwitch('disable-background-timer-throttling');\napp.commandLine.appendSwitch('disable-backgrounding-occluded-windows');"
+        },
+        {
+          "file": "electron/main.js",
+          "note": "Permissions and window",
+          "code": "const ALLOWED = new Set([..., 'speaker-selection']);\nwebPreferences: { ..., backgroundThrottling: false }"
+        }
+      ]
+    },
+    {
+      "id": "diagnostics",
+      "kind": "feature",
+      "label": "Diagnostics",
+      "date": "2026-12-23",
+      "title": "Diagnostics: structured logs for calls, crashes, hangs and system pressure",
+      "symptom": "A call problem reported afterwards (\"the mic cut out\", \"share froze\") could not be confirmed or explained without a screenshot or recording.",
+      "cause": "OneTask kept no record of what happened inside calls or on the machine.",
+      "fix": "JSON-lines logs in data/logs (14 days, size-capped, redacted). A read-only hook on RTCPeerConnection in every app page gives call statistics every 5 s; CallWatch turns them into named issues (mic silent, share stalled, high delay, loss, freezes…) and also watches memory, CPU, the OS mic, crashes and hangs. Report a problem marks the moment; tools/diag-report.js summarises.",
+      "commits": [
+        "e2963fc"
+      ],
+      "files": [
+        "electron/diag.js",
+        "electron/callwatch.js",
+        "electron/rtc-hook.js",
+        "electron/rtc-preload.js",
+        "electron/main.js",
+        "electron/preload.js",
+        "web/app.js",
+        "web/styles.css",
+        "tools/diag-report.js",
+        "backup.sh",
+        "README.md"
+      ],
+      "system": [],
+      "verify": [
+        "Simulated call caught mic.silent, mic.recovered, share.stalled, user.report, swap.full, a page crash and a 10 s freeze",
+        "Hook installed before page scripts; RTCPeerConnection still looks native",
+        "Main process about 1.5% CPU"
+      ],
+      "status": "live",
+      "events": [
+        "call.start",
+        "call.end",
+        "call.sample",
+        "user.report",
+        "page.frozen",
+        "crashed",
+        "unresponsive",
+        "swap.full",
+        "mic.silent",
+        "share.stalled"
+      ],
+      "changes": [
+        {
+          "file": "electron/diag.js",
+          "note": "One log line",
+          "code": "{\"ts\":\"…+05:30\",\"level\":\"warn\",\"cat\":\"audio\",\"event\":\"mic.silent\",\"portal\":\"teams\",\"msg\":\"…\",\"data\":{…}}"
+        },
+        {
+          "file": "electron/rtc-preload.js",
+          "note": "Install the hook before page scripts run",
+          "code": "webFrame.executeJavaScript(ipcRenderer.sendSync('ot-rtc-hook'));"
+        },
+        {
+          "file": "electron/callwatch.js",
+          "note": "Example rule",
+          "code": "if (silent >= 3) issue('warn', 'audio', 'mic.silent', 'Your microphone has been sending silence…');"
+        }
+      ]
+    },
+    {
+      "id": "webview-ready",
+      "kind": "fix",
+      "label": "App load before ready",
+      "date": "2026-12-23",
+      "title": "Uncaught error when an app was told to load before it was ready",
+      "symptom": "Nothing visible; the new diagnostics log showed \"The WebView must be attached to the DOM and the dom-ready event emitted…\" one second after start.",
+      "cause": "Retry, auto-reload, Home and opening links called webview.loadURL() on apps that had not finished starting, which throws, and nothing caught the error.",
+      "fix": "All loads go through loadIn(): before the page is ready it sets the src attribute, after that it calls loadURL with errors caught. Page scripts run through execIn(); Back, Forward and Reload check readiness first.",
+      "commits": [
+        "6539a6b"
+      ],
+      "files": [
+        "web/app.js"
+      ],
+      "system": [],
+      "verify": [
+        "Start-up, Home, Reload, Back, Forward and Retry in the test copy: 0 page errors in the log",
+        "17/17 unit tests pass"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "page.error"
+      ],
+      "changes": [
+        {
+          "file": "web/app.js",
+          "note": "loadIn()",
+          "code": "function loadIn(st, url) {\n  if (!st || !st.wv) return;\n  if (!st.wcId) { st.pending = false; st.wv.setAttribute('src', url); return; }\n  try { const r = st.wv.loadURL(url); if (r && r.catch) r.catch(() => {}); } catch { st.wv.setAttribute('src', url); }\n}"
+        },
+        {
+          "file": "web/app.js",
+          "note": "execIn()",
+          "code": "async function execIn(st, js) {\n  if (!st || !st.wv || !st.wcId) return null;\n  try { return await st.wv.executeJavaScript(js); } catch { return null; }\n}"
+        }
+      ]
+    },
+    {
+      "id": "knowledge-graph",
+      "kind": "feature",
+      "label": "Knowledge graph",
+      "date": "2026-12-23",
+      "title": "Knowledge graph of logs, fixes and code",
+      "symptom": "No single place showed what the logs recorded, what had been fixed and which code changed for each fix.",
+      "cause": "",
+      "fix": "docs/fixes.json records every fix and feature. tools/knowledge-graph.js combines it with the diagnostics logs, the source (file and line that logs each event) and the git history into data/reports/knowledge-graph.html: an interactive graph plus Fixes & code, Log timeline, Events and Calls tabs.",
+      "commits": [
+        "8e2283e"
+      ],
+      "files": [
+        "docs/fixes.json",
+        "tools/knowledge-graph.js",
+        "tools/knowledge-graph.html",
+        "README.md",
+        "package.json"
+      ],
+      "system": [],
+      "verify": [
+        "Built from the live logs: 55 loggable events found in the source with correct levels, 5 seen",
+        "Full diffs match git (6539a6b: +28 / -11)",
+        "Synthetic call log: call node linked to its app and its problems; unreadable lines counted",
+        "No console errors in the page"
+      ],
+      "status": "live",
+      "events": [],
+      "changes": [
+        {
+          "file": "tools/knowledge-graph.js",
+          "note": "Which file and line logs each event, found by reading the source",
+          "code": "const re = new RegExp(`'(${CATS.join('|')})',\\\\s*[`']([a-z][\\\\w.]*)[`']`, 'g');\n// level = method name (diag.warn(...)) or the quoted level passed to log()/issue()"
+        }
+      ]
+    },
+    {
+      "id": "per-app-diagnostics",
+      "kind": "feature",
+      "label": "Logs for every app",
+      "date": "2026-12-23",
+      "title": "Diagnostics for every app, by kind (chat, mail, ticketing, HR, tasks, web)",
+      "symptom": "Diagnostics covered calls well, but nothing recorded mail, ticketing, HR or custom apps failing: a send that didn't go out, an attachment upload that failed, an expired session, an app that became unreachable.",
+      "cause": "Logging was built around calls; app pages were only watched for crashes, hangs and failed loads.",
+      "fix": "electron/appwatch.js watches each app's session, whatever the app. It logs status changes reported by the OneTask page (not reachable, sign-in needed, dashboard read failing or stale, working again); auto sign-in results; the app's own failing requests (failed saves, sends and uploads at once; bursts of 401/403, 5xx, 429 or network errors each minute), counted by site, status and method only; downloads (finished, cancelled, broken part-way); slow loads; script errors every 10 minutes; and memory above 1.5 GB. Each app gets a kind from its Dashboard data setting or address, which words the messages and is written into every app log line. diag-report gains --app and --kind; the knowledge graph groups apps by kind.",
+      "commits": [
+        "f81f2e7"
+      ],
+      "files": [
+        "electron/appwatch.js",
+        "electron/main.js",
+        "electron/diag.js",
+        "electron/preload.js",
+        "electron/callwatch.js",
+        "web/app.js",
+        "tools/diag-report.js",
+        "tools/knowledge-graph.js",
+        "tools/knowledge-graph.html",
+        "test/appwatch.test.js",
+        "README.md"
+      ],
+      "system": [],
+      "verify": [
+        "Isolated copy with two fake apps (Webmail = mail, Helpdesk = ticketing): failed send (503), attachment too large (413), session expired (4x401), server errors (5x500), lost connection (4x refused), finished and broken downloads, not reachable, working again, read failed, sign-in needed: all logged with kind-specific wording",
+        "Messages use app names from Settings; no paths or bodies logged",
+        "6 new unit tests (kinds, own-site detection, bursts, status, downloads, script errors, memory); 23/23 pass"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "app.offline",
+        "app.signin",
+        "app.read.failed",
+        "app.read.stale",
+        "app.restored",
+        "autologin.ok",
+        "autologin.paused",
+        "autologin.failed",
+        "request.write.failed",
+        "http.auth",
+        "http.server",
+        "http.throttled",
+        "request.failed",
+        "page.http.error",
+        "download.done",
+        "download.failed",
+        "download.cancelled",
+        "page.load.slow",
+        "script.errors",
+        "app.memory.high"
+      ],
+      "changes": [
+        {
+          "file": "electron/appwatch.js",
+          "note": "Kind of each app",
+          "code": "const PROBE_KIND = { teams: 'chat', outlook: 'mail', jira: 'ticketing', serviceops: 'ticketing' };\n// other apps: by address/name, e.g. keka -> hr, helpdesk|servicenow|zendesk -> ticketing, else web"
+        },
+        {
+          "file": "electron/appwatch.js",
+          "note": "Each app's own requests (site, status, method only)",
+          "code": "ses.webRequest.onCompleted(filter, (d) => this.onDone(pid, d));\nses.webRequest.onErrorOccurred(filter, (d) => this.onFail(pid, d));\n// POST/PUT/PATCH/DELETE with 5xx, 413, 408, 429 or a network error -> request.write.failed now\n// >=3 of 401/403, 5xx, 429/408 or network errors in a minute -> http.auth / http.server / http.throttled / request.failed"
+        },
+        {
+          "file": "electron/diag.js",
+          "note": "Every app log line carries its kind",
+          "code": "if (opt.portal) { entry.portal = opt.portal; const k = this.describe && this.describe(opt.portal); if (k) entry.kind = k; }"
+        },
+        {
+          "file": "web/app.js",
+          "note": "Status changes go to the log immediately",
+          "code": "function reportAppStates() {\n  for (const st of Object.values(S.P)) {\n    const code = sourceState(st).code;\n    if (loggedState.get(st.p.id) === code) continue;\n    loggedState.set(st.p.id, code);\n    d.appState(st.p.id, code, code === 'error' ? st.readErr || '' : code === 'signin' ? st.autoMsg || '' : '');\n  }\n}"
+        }
+      ]
+    },
+    {
+      "id": "offline-flipback",
+      "kind": "fix",
+      "label": "Not reachable cleared",
+      "date": "2026-12-23",
+      "title": "\"Not reachable\" vanished at once when an app's server stopped answering",
+      "symptom": "If an app's server went down while OneTask was open, OneTask kept showing it as OK (with Chromium's error page inside) instead of the \"Not reachable\" notice with Retry.",
+      "cause": "After a failed load Chromium shows its own error page and fires did-finish-load for it 1 ms later; OneTask treated that as a successful load and set the status back to ok. Found while testing the per-app logs: load.failed was logged but app.offline never was.",
+      "fix": "Remember that the load failed (cleared when a new load starts) and ignore the error page's did-finish-load, so the app stays \"Not reachable\" until the refresh cycle finds the site answering again.",
+      "commits": [
+        "f81f2e7"
+      ],
+      "files": [
+        "web/app.js"
+      ],
+      "system": [],
+      "verify": [
+        "Event trace before the fix: did-fail-load (offline) then did-finish-load (ok) 1 ms later",
+        "After: server stopped mid-session, status stays offline and app.offline is logged; server back, refresh reloads it and app.restored is logged"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "app.offline",
+        "load.failed",
+        "app.restored"
+      ],
+      "changes": [
+        {
+          "file": "web/app.js",
+          "note": "Ignore the error page's finish",
+          "code": "wv.addEventListener('did-start-loading', () => { st.loadFailed = false; });\nwv.addEventListener('did-finish-load', () => { if (st.loadFailed) return; st.status = 'ok'; … });\nwv.addEventListener('did-fail-load', (e) => { …; st.loadFailed = true; st.status = 'offline'; … });"
+        }
+      ]
+    },
+    {
+      "id": "shutdown-false-crash",
+      "kind": "fix",
+      "label": "False crashes at shutdown",
+      "date": "2026-12-23",
+      "title": "Closing OneTask was logged as page crashes and GPU failures",
+      "symptom": "Right after restarting OneTask, the log showed errors: \"The tasks app page crashed (clean-exit)\", \"The OneTask page crashed (clean-exit)\" and five \"GPU process ended: launch-failed\".",
+      "cause": "All of them came after \"OneTask closed\": pages closing normally (reason clean-exit) and Chromium failing to relaunch the GPU helper while shutting down were logged as crashes.",
+      "fix": "A quitting flag set on before-quit; while quitting, page and helper exits are not logged, and a page ending with reason clean-exit is never a crash.",
+      "commits": [
+        "44c1fa6"
+      ],
+      "files": [
+        "electron/main.js"
+      ],
+      "system": [],
+      "verify": [
+        "Live log order: quit at 15:28:40.877, false crashes from 15:28:40.890",
+        "Graphics status in the new instance: hardware accelerated as before",
+        "23/23 unit tests pass"
+      ],
+      "status": "copied to live; takes effect from the next OneTask restart (the shutdown after that is clean)",
+      "events": [
+        "crashed",
+        "process.gone",
+        "quit"
+      ],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "Ignore exits during shutdown",
+          "code": "app.on('before-quit', () => { quitting = true; diag.info('app', 'quit', 'OneTask closed'); });\ncontents.on('render-process-gone', (_e, d) => { if (!quitting && d.reason !== 'clean-exit') diag.error('renderer', 'crashed', …); });\napp.on('child-process-gone', (_e, d) => { if (quitting) return; … });"
+        }
+      ]
+    },
+    {
+      "id": "setup-guide",
+      "kind": "feature",
+      "label": "First-run setup guide",
+      "date": "2026-12-23",
+      "title": "Setup guide for first-time users: choose apps, address and login, review",
+      "symptom": "A new user got six preset apps with no guidance, and had to find Settings > Accounts separately to save logins.",
+      "cause": "",
+      "fix": "With no settings file yet, OneTask opens a guide instead of loading apps: Welcome > Choose apps (Teams and Outlook suggested, any other web app by address) > Address & login per app (web address and a name filled in from it; reachability check; kind shown; optional login saved encrypted with the system keyring; one Microsoft 365 login for Teams and Outlook) > Review > Finish, which saves apps and logins and reloads; the apps then open and sign in. What OneTask reads for Today is worked out from the address and name, never asked. Existing users (settings already saved) never see it; Settings > Apps can run it to add more apps.",
+      "commits": [
+        "f8eff33",
+        "8753e59",
+        "cd900a3"
+      ],
+      "files": [
+        "web/setup.js",
+        "web/app.js",
+        "web/index.html",
+        "web/styles.css",
+        "server/server.js",
+        "config/defaults.json",
+        "test/server.test.js",
+        "test/fake-login-app.py",
+        "README.md"
+      ],
+      "system": [],
+      "verify": [
+        "Fresh test profile: guide opens with no apps loaded behind it",
+        "Fake Helpdesk with a login page: setup saved the login, OneTask reloaded, opened Helpdesk and signed in automatically (autologin.ok in the log)",
+        "Password stored only encrypted (not found in plain text)",
+        "Validation: missing name, partial address, password without username",
+        "Teams + Outlook ask for one Microsoft 365 login",
+        "Only Teams and Outlook suggested; no dropdown; Jira on an IP address recognised by its name",
+        "Live has a settings file (6 apps), so the guide does not show there",
+        "24/24 tests pass"
+      ],
+      "status": "copied to live; for first-time users only (you never see it)",
+      "events": [
+        "app.signin",
+        "autologin.ok",
+        "app.restored"
+      ],
+      "changes": [
+        {
+          "file": "server/server.js",
+          "note": "First run = no settings file yet; only suggestedApps offered",
+          "code": "return send(res, 200, { ...publicSettings(settings), firstRun: !fs.existsSync(SETTINGS_FILE), suggested });\n// suggested = defaults.portals filtered by defaults.suggestedApps (teams, outlook)"
+        },
+        {
+          "file": "web/app.js",
+          "note": "Guide instead of apps on first run",
+          "code": "const firstRun = !!S.cfg.firstRun && !!window.OTSetup;\nif (firstRun) S.cfg.portals = [];\n…\nif (firstRun) OTSetup.open({ firstRun: true }); else OTSetup.afterReload();"
+        },
+        {
+          "file": "web/setup.js",
+          "note": "Finish: save apps, then logins (encrypted), then reload",
+          "code": "cfg = await api('/api/config', { method: 'PUT', body: { portals: W.existing.concat(W.picks.map(toPortal)), setupDone: true } });\nconst rows = (await window.onetask.logins.list()).rows;\nawait window.onetask.logins.save(row.key, { username, password, enabled, method });\nlocation.reload();"
+        },
+        {
+          "file": "web/setup.js",
+          "note": "What to read for Today, from address and name",
+          "code": "if (/jira/.test(host + name) || /\\.atlassian\\.net$/.test(host)) return 'jira';  // teams, outlook, serviceops likewise; else 'generic'"
+        }
+      ]
+    },
+    {
+      "id": "ctrl-tab",
+      "kind": "feature",
+      "label": "Ctrl+Tab switching",
+      "date": "2026-12-23",
+      "title": "Ctrl+Tab / Ctrl+Shift+Tab to switch between tabs; Alt+/ checked",
+      "symptom": "There was no key to move between tabs. Alt+/ seemed to do nothing when used for that.",
+      "cause": "Alt+/ was never a tab switcher: it puts the cursor in Search and opens the jump list. With real key presses it worked on the OneTask page and inside apps (tested under X11; Wayland can't be driven by a test tool).",
+      "fix": "Ctrl+Tab goes to the next tab and Ctrl+Shift+Tab to the previous one, in sidebar order (Today, Tasks, Notes, then each app), wrapping around, from the OneTask page or inside any app; the tab's name shows briefly. Leaving an app for a OneTask page takes the keyboard out of the hidden app. Shortcuts reaching OneTask are logged (debug), so if Alt+/ still seems dead on Wayland the log shows whether the key arrived.",
+      "commits": [
+        "370a489"
+      ],
+      "files": [
+        "electron/main.js",
+        "web/app.js",
+        "web/styles.css",
+        "README.md"
+      ],
+      "system": [],
+      "verify": [
+        "Real key presses (XTest, X11 test copy): Ctrl+Tab x6 went Today > Tasks > Notes > Webmail > Helpdesk > Today > Tasks; Ctrl+Shift+Tab x2 went back to Today, then Helpdesk",
+        "Keyboard focus: in the app after switching to an app, back on the page after switching to Today/Tasks/Notes",
+        "Alt+/ opened the jump list on the page and inside an app",
+        "Shortcut lines in the log",
+        "24/24 tests pass"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "shortcut"
+      ],
+      "changes": [
+        {
+          "file": "electron/main.js",
+          "note": "Caught before the page or app sees it",
+          "code": "if (ctrl && !input.alt && input.code === 'Tab') {\n  e.preventDefault();\n  if (inPortal) win.webContents.focus();\n  send('shortcut', input.shift ? 'prev' : 'next');\n  keyLog(input.shift ? 'Ctrl+Shift+Tab' : 'Ctrl+Tab', inPortal);\n  return;\n}"
+        },
+        {
+          "file": "web/app.js",
+          "note": "Next / previous in sidebar order",
+          "code": "const views = ['today', 'tasks', 'notes', ...portals().map((p) => 'portal:' + p.id)];\nconst next = views[(i + dir + views.length) % views.length];\nshow(next); hud(name, icon);"
+        }
+      ]
+    },
+    {
+      "id": "windows-version",
+      "kind": "feature",
+      "label": "Windows version",
+      "date": "2026-12-23",
+      "title": "OneTask for Windows: zip build, Start menu, start with Windows, share picker, weekly backups",
+      "symptom": "OneTask ran only on the Ubuntu laptop.",
+      "cause": "Paths, startup, backups and the screen-share picker relied on Linux (systemd, backup.sh, the GNOME portal).",
+      "fix": "electron/platform.js keeps data in %APPDATA%\\\\OneTask, adds a Start menu entry and a Start with Windows switch, and makes weekly zip backups. Screen sharing shows OneTask's own picker with previews and a computer-sound option. tools/build-windows.sh builds a checked, unsigned zip. Linux behaviour is unchanged.",
+      "commits": [
+        "a651ce6"
+      ],
+      "files": [
+        "electron/platform.js",
+        "electron/main.js",
+        "electron/preload.js",
+        "electron/callwatch.js",
+        "web/app.js",
+        "tools/build-windows.sh",
+        "docs/windows-testing.md"
+      ],
+      "system": [],
+      "verify": [
+        "28/28 tests",
+        "Share picker round trip in an X11 test copy (screen chosen; Cancel shares nothing)",
+        "Linux Wayland mode unchanged",
+        "Tested by the user on a Windows 10 laptop (setup, Start menu entry)"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "windows.shortcut",
+        "share.asked",
+        "share.chosen",
+        "share.cancelled",
+        "backup.done",
+        "backup.failed"
+      ],
+      "changes": []
+    },
+    {
+      "id": "autologin-wait",
+      "kind": "fix",
+      "label": "Auto sign-in waits",
+      "date": "2026-12-24",
+      "title": "Microsoft auto sign-in stopped with \"rejected\" although the password was right",
+      "symptom": "On Windows, Teams and Outlook auto sign-in paused with 'the site rejected the login (the sign-in page came back)' about 4 s in; 'Stay signed in?' was never answered and the screen didn't say why.",
+      "cause": "After pressing Sign in, Microsoft's page stays busy for a moment with the password box still showing. OneTask looked straight away, saw the password page and called it a rejection.",
+      "fix": "After each step OneTask waits up to 15 s for the page to really move on. 'Stay signed in?' is found by id or heading and answered Yes with 'Don't show this again'. Pages only you can answer (multi-factor, security info, password change, consent, locked) stop with their own message. A bar above the app says what auto sign-in is doing or why it stopped, with Try again and Saved login; logs record the steps done and the page it stopped on.",
+      "commits": [
+        "0ee9e9c"
+      ],
+      "files": [
+        "electron/autologin.js",
+        "electron/appwatch.js",
+        "electron/main.js",
+        "electron/preload.js",
+        "web/app.js",
+        "web/styles.css",
+        "test/fake-ms-login.py",
+        "test/autologin-ms.e2e.js"
+      ],
+      "system": [],
+      "verify": [
+        "Fake Microsoft-style sign-in: old code fails with the user's exact message in ~4 s; new code passes classic, new-style, 'More information required' and wrong-password cases",
+        "Bar, Try again and Saved login checked in the app",
+        "User confirmed it works on Windows"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "autologin.ok",
+        "autologin.paused",
+        "autologin.skipped"
+      ],
+      "changes": []
+    },
+    {
+      "id": "security-hardening",
+      "kind": "feature",
+      "label": "Security hardening",
+      "date": "2026-12-24",
+      "title": "Logins tied to their address, http consent, private token and files, no PowerShell, Electron hardening",
+      "symptom": "Review found: two internal apps are http (passwords cross the network readable); a saved login would follow an app to a new address; the Jira token sat in settings.json; Windows backups started PowerShell (antivirus flags it); Electron's hardening switches were at defaults.",
+      "cause": "Defaults from the first versions.",
+      "fix": "Logins are tied to the address they were saved for. On http a password is typed only with a per-login tick (existing logins kept, with a warning), never on an http page of an https app. Jira token in data/secrets.json (600, not backed up), tied to Jira's address. settings.json 600, data folder 700. Windows backups by electron/zipwriter.js. tools/electron-fuses.py (run by start.sh and the Windows build): cookie encryption on, RunAsNode, NODE_OPTIONS, --inspect, file:// extras off. No start with a debugging port unless ONETASK_DEV=1.",
+      "commits": [
+        "99eb4fe"
+      ],
+      "files": [
+        "electron/autologin.js",
+        "electron/main.js",
+        "electron/platform.js",
+        "electron/zipwriter.js",
+        "server/server.js",
+        "start.sh",
+        "tools/electron-fuses.py",
+        "tools/build-windows.sh",
+        "web/app.js",
+        "web/setup.js",
+        "web/styles.css"
+      ],
+      "system": [
+        "node_modules/electron/dist/electron (fuses)"
+      ],
+      "verify": [
+        "28/28 tests (token move and tie, file modes, zip contents and checksums)",
+        "5 address/http rule checks and 4 sign-in cases in Electron",
+        "Isolated app: http refusal, consent tick, Settings layout, moved address withheld the password (0 POSTs) and named both addresses",
+        "Cookie encryption: still signed in after switching, new cookies stored encrypted (v11)",
+        "ELECTRON_RUN_AS_NODE refused; debugging port refused",
+        "Windows exe in the zip has the switches set"
+      ],
+      "status": "copied to live; takes effect at the next OneTask restart",
+      "events": [
+        "autologin.paused",
+        "backup.done"
+      ],
+      "changes": []
+    },
+    {
+      "id": "server-run-as-node",
+      "kind": "fix",
+      "label": "Server ran as full Electron",
+      "date": "2026-12-25",
+      "title": "The background server started as a full Electron app after the security hardening",
+      "symptom": "After the 24 Dec hardening, the Linux server service (onetask.service) started Chromium helper processes (~180 MB more) and failed at boot until the desktop was up (systemd retried until it worked).",
+      "cause": "The service runs Electron with ELECTRON_RUN_AS_NODE=1 (plain Node). The RunAsNode switch turned off on 24 Dec makes Electron ignore that, so it ran server.js as an Electron app needing a display.",
+      "fix": "Linux Electron keeps RunAsNode on (tools/electron-fuses.py --keep-run-as-node, set by the release build); there it adds little, as any user program can run Node. Windows keeps it off (no server service there).",
+      "commits": [
+        "9daed32"
+      ],
+      "files": [
+        "tools/electron-fuses.py",
+        "tools/package.js"
+      ],
+      "system": [
+        "onetask.service"
+      ],
+      "verify": [
+        "Release build sets RunAsNode on for the Linux runtime and off for OneTask.exe",
+        "Sandbox install: server answers /api/health as plain Node"
+      ],
+      "status": "in the 1.1.0 release; live Linux moves to the new layout when you approve",
+      "events": [],
+      "changes": []
+    },
+    {
+      "id": "release-pipeline",
+      "kind": "feature",
+      "label": "Versions, updates, releases",
+      "date": "2026-12-25",
+      "title": "Versioned installs, one-click signed updates with rollback, GitHub release pipeline",
+      "symptom": "No version numbers; updating meant replacing or deleting folders by hand on Linux and Windows.",
+      "cause": "Code, data and the Electron runtime lived in one folder that was copied over.",
+      "fix": "Each version installs in versions/<x.y.z> next to the others; a loader in Electron's app slot picks one from state.json; data stays outside. The in-app updater checks the GitHub release, verifies the Ed25519 signature and SHA-256, unpacks, backs up data, switches and restarts; Roll back keeps the previous version one click away, and a version that fails to start is rolled back at once. npm run release bumps the version, writes CHANGELOG.md and tags; GitHub Actions tests on Linux and Windows, builds, signs and publishes.",
+      "commits": [
+        "9daed32"
+      ],
+      "files": [
+        "launcher/loader.js",
+        "launcher/state.js",
+        "electron/updater.js",
+        "electron/signing.js",
+        "electron/main.js",
+        "web/app.js",
+        "linux/install.sh",
+        "tools/package.js",
+        "tools/release.js",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml"
+      ],
+      "system": [
+        "~/onetask layout",
+        "GitHub repository and ONETASK_SIGNING_KEY secret"
+      ],
+      "verify": [
+        "39/39 unit tests (version choice, rollback, updater refusals, install, pruning)",
+        "Sandbox: installed 1.1.0 from the Linux tarball; updated to 1.1.1 from a local feed through Settings (backup made, server restarted on 1.1.1, trial ended after 20 s)",
+        "Roll back to 1.1.0 through the button; 1.1.1 not offered again",
+        "Wrong-key release and swapped package refused, nothing installed",
+        "Broken 1.1.2: crashed on load, loader went back to 1.1.0 by itself, notice shown",
+        "Windows package not built here (needs the Electron Windows zip); built by the Release workflow"
+      ],
+      "status": "in the 1.1.0 release; live Linux moves to the new layout when you approve",
+      "events": [
+        "update.available",
+        "update.installed",
+        "update.healthy",
+        "update.rollback",
+        "update.rolledback",
+        "update.failed",
+        "update.check.failed"
+      ],
+      "changes": []
+    }
+  ]
+}

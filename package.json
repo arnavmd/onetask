@@ -1,0 +1,25 @@
+{
+  "name": "onetask",
+  "version": "1.1.0",
+  "description": "OneTask: your work apps, today's tasks and notes in one window",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron . --ozone-platform-hint=auto",
+    "server": "node server/server.js",
+    "test": "node --test test/core.test.js test/store.test.js test/server.test.js test/appwatch.test.js test/platform.test.js test/state.test.js test/updater.test.js",
+    "mock": "node test/mock-server.js 4800",
+    "graph": "node tools/knowledge-graph.js",
+    "release": "node tools/release.js",
+    "package": "node tools/package.js"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/arnavmd/onetask.git"
+  },
+  "homepage": "https://github.com/arnavmd/onetask"
+}

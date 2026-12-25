@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OneTask
+Comment=One place for your work apps, today's tasks and notes
+Exec=@HOME@/start.sh
+Icon=@HOME@/icon.png
+Terminal=false
+Categories=Office;
+StartupWMClass=OneTask

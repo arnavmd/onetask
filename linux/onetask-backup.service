@@ -1,0 +1,8 @@
+[Unit]
+Description=OneTask weekly backup zip and backup expiry
+
+[Service]
+Type=oneshot
+ExecStart=@HOME@/backup.sh weekly
+Nice=10
+IOSchedulingClass=idle

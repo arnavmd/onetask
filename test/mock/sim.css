@@ -1,0 +1,33 @@
+/* MOCK ONLY: simulated portal pages and the mock control panel. */
+.sim-app { flex: 1; display: flex; flex-direction: column; background: #f3f4f7; color: #1d1f27; font-size: 14px; min-height: 0; }
+.sim-banner { background: repeating-linear-gradient(45deg, #fde68a, #fde68a 10px, #fcd34d 10px, #fcd34d 20px); color: #4a3500; font-weight: 600; font-size: 12px; padding: 4px 12px; }
+.sim-body { flex: 1; min-height: 0; display: flex; }
+.sim-center { margin: auto; text-align: center; }
+.sim-center input { height: 32px; width: 260px; border: 1px solid #c9ccd6; border-radius: 6px; padding: 0 8px; background: #fff; color: #222; }
+.sim-teams { flex: 1; display: grid; grid-template-columns: 260px 1fr; min-height: 0; }
+.sim-list { background: #ebebf3; border-right: 1px solid #d6d7e2; overflow: auto; padding: 6px; }
+.sim-chat { display: flex; justify-content: space-between; padding: 9px 10px; border-radius: 6px; cursor: pointer; color: #333; }
+.sim-chat.on { background: #fff; }
+.sim-chat.unread b { color: #000; }
+.sim-chat.unread b::after { content: " •"; color: #5b5fc7; }
+.sim-chat b { font-weight: 500; }
+.sim-chat span { font-size: 12px; color: #777; }
+.sim-conv { display: flex; flex-direction: column; padding: 12px 16px; min-height: 0; }
+.sim-conv h3 { margin: 0 0 8px; }
+.sim-msgs { flex: 1; overflow: auto; }
+.sim-msgs p { background: #fff; border-radius: 8px; padding: 8px 10px; max-width: 520px; }
+.sim-tools { display: flex; gap: 6px; margin: 6px 0; }
+.sim-tools button { font-size: 12px; border: 1px dashed #b98900; background: #fff8e1; color: #5b4300; border-radius: 6px; padding: 4px 8px; }
+.sim-compose { width: 100%; min-height: 70px; border: 1px solid #c9ccd6; border-radius: 8px; padding: 8px; background: #fff; color: #222; font: inherit; resize: vertical; }
+.sim-page { padding: 20px 24px; flex: 1; overflow: auto; }
+.sim-page li.on { font-weight: 700; }
+.sim-tabs { display: flex; gap: 14px; margin-bottom: 10px; }
+.sim-tabs b { font-weight: 500; color: #666; }
+.sim-tabs b.on { color: #0e9f6e; border-bottom: 2px solid #0e9f6e; }
+.mock-panel { position: fixed; right: 8px; bottom: 8px; display: flex; flex-direction: column-reverse; align-items: flex-end; z-index: 200; font: 12px system-ui, sans-serif; }
+.mp-toggle { background: #fcd34d; color: #3b2a00; border: 0; border-radius: 6px; padding: 5px 9px; font-weight: 700; cursor: pointer; }
+.mp-body { margin-bottom: 6px; background: #fffbeb; color: #3b2a00; border: 1px solid #f0c95a; border-radius: 8px; padding: 8px 10px; width: 230px; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.mp-body[hidden] { display: none; }
+.mp-body p { margin: 0 0 4px; }
+.mp-body label { display: flex; justify-content: space-between; align-items: center; }
+.mp-body select, .mp-body button { font: inherit; color: #222; background: #fff; border: 1px solid #d9c27a; border-radius: 5px; padding: 2px 4px; }

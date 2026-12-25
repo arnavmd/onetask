@@ -1,0 +1,11 @@
+[Unit]
+Description=Check OneTask backups daily (new zip every 7 days, expire old ones)
+
+[Timer]
+OnCalendar=*-*-* 12:00
+OnBootSec=10min
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target
