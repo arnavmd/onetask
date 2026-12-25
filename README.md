@@ -128,7 +128,6 @@ To remove your data as well: `rm -rf ~/onetask ~/onetask-backups ~/.config/OneTa
 
 - **[User guide](docs/GUIDE.md)**: every feature, keyboard shortcuts, staying signed in, diagnostics, backups.
 - **[Report a problem](https://github.com/arnavmd/onetask/issues)**: describe what happened. Settings → Data & backup → Diagnostics → *Open logs folder* has logs you can attach (no messages or passwords in them).
-- **[Developing OneTask](docs/DEVELOPMENT.md)**: code map, tests, how releases are made.
 - **[What's new](CHANGELOG.md)** in each version.
 
 OneTask is free and open source under the [MIT licence](LICENSE).
