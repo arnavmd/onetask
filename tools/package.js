@@ -92,6 +92,12 @@ function appPackage(stage, key) {
 
 function linuxPackage(stage) {
   const ed = path.resolve(arg('linux-electron', path.join(ROOT, 'node_modules', 'electron', 'dist')));
+  // Newer Electron packages fetch their program on first use, not at npm install: fetch it now
+  // (Electron's own installer, which checks it against the checksums shipped in the package).
+  if (!arg('linux-electron') && !fs.existsSync(path.join(ed, 'version'))) {
+    say('  fetching Linux Electron (node_modules/electron/install.js)…');
+    execFileSync(process.execPath, [path.join(ROOT, 'node_modules', 'electron', 'install.js')], { stdio: 'inherit', env: { ...process.env, npm_config_platform: 'linux', npm_config_arch: 'x64' } });
+  }
   const have = fs.readFileSync(path.join(ed, 'version'), 'utf8').trim().replace(/^v/, '');
   if (have !== EV) throw new Error(`Linux Electron in ${ed} is ${have}, package.json wants ${EV}`);
   const name = `onetask-${V}-linux-x64`;
