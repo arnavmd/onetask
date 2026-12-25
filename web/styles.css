@@ -679,7 +679,7 @@ code { font: 12.5px ui-monospace, Menlo, monospace; background: var(--surface2);
 .http-consent .hint { font-size: 12px; line-height: 1.45; }
 
 /* About & updates */
-.upd-pill { border: 1px solid var(--accent); background: var(--accent-bg); color: var(--accent-text); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.upd-pill { white-space: nowrap; flex: none; border: 1px solid var(--accent); background: var(--accent-bg); color: var(--accent-text); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .upd-pill[hidden] { display: none; }
 .upd-card { border: 1px solid var(--line2); border-radius: var(--r); padding: 12px 14px; margin: 8px 0 14px; background: var(--surface2); }
 .upd-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
