@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="OneTask: your work apps, today's tasks and notes, in one window" width="100%">
+  <img src="docs/images/onetask-banner.png" alt="OneTask: your work apps, today's tasks and notes, in one window" width="100%">
 </p>
 
 <p align="center">
